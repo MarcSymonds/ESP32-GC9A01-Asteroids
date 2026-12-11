@@ -80,11 +80,6 @@ public:
     if (wrapped) {
       float adjustAngle = (float)random(-150, 150) / 1000.0f;
 
-      char b[40];
-
-      snprintf(b, 40, "ADJ: %1.6f", adjustAngle);
-      Serial.println(b);
-
       vector->rotate(adjustAngle);
     }
 
