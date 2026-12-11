@@ -195,11 +195,9 @@ void Playground::checkForCollisions() {
           rock->beenHit = true;
 
           missileIter = ship.missiles.erase(missileIter);
-        }
-        else
+        } else
           ++missileIter;
-      }
-      else
+      } else
         ++missileIter;
     }
 
@@ -208,8 +206,7 @@ void Playground::checkForCollisions() {
     if (rock->beenHit) {
       hitRocks.push_back(std::move(rock));
       rockIter = rocks.erase(rockIter);
-    }
-    else
+    } else
       ++rockIter;
   }
 
@@ -241,7 +238,7 @@ void Playground::rockWasDestroyed(std::unique_ptr<Rock> &rock) {
     particle->maxDistance = random(40, 60);
     particle->setMaxAge(2000);
 
-    float a = M_TWOPI * i + ((float)random(-100, 100) / 150.0f);
+    float a = M_PI_2 * i + ((float)random(-100, 100) / 150.0f);
 
     particle->vector = std::make_unique<Vector>(rock->vector->x / 3.0f, rock->vector->y / 3.0f);
     particle->vector->rotate(a);
