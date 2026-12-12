@@ -1,3 +1,4 @@
+#include "enums.h"
 #include "Particle.h"
 #include "Utils.h"
 
@@ -21,14 +22,14 @@ void Particle::setMaxAge(unsigned long maxAge) {
   this->maxAge = maxAge;
 }
 
-bool Particle::move(float deltaTime) {
+WAD_RESULT Particle::move(float deltaTime) {
   float dx = vector->x * deltaTime;
   float dy = vector->y * deltaTime;
 
   x += dx;
   y += dy;
 
-  bool wrapped = wrapAroundDisplay(this, vector->x *deltaTime, vector->y * deltaTime);
+  WAD_RESULT wrapped = wrapAroundDisplay(this, vector->x *deltaTime, vector->y * deltaTime);
 
   if (maxDistance > 0)
     distance += sqrtf(dx * dx + dy * dy);

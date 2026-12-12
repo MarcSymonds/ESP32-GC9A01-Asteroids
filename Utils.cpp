@@ -1,6 +1,9 @@
 #include <Arduino.h>
 #include <Math.h>
 
+#include "Point.h"
+#include "Particle.h"
+#include "Vector.h"
 #include "Utils.h"
 
 int orientation(Point *p, Point *q, Point *r) {
@@ -144,7 +147,7 @@ unsigned long millisSince(unsigned long startTime) {
   * @return true if the particle was wrapped.
   */
 
-bool wrapAroundDisplay(Particle *particle, float vx, float vy) {
+WAD_RESULT wrapAroundDisplay(Particle *particle, float vx, float vy) {
   float speed = hypotf(vx, vy);
 
   float dirX = vx / speed;
@@ -156,31 +159,16 @@ bool wrapAroundDisplay(Particle *particle, float vx, float vy) {
   float s = relX * dirX + relY * dirY;
   float h = relX * dirY - relY * dirX;
 
-  //char b[50];
-
-  /*if (abs(h) >= SCREEN_RADIUS) {
-
-    snprintf(b, 50, "H: %1.6f", h);
-    Serial.println(b);
-
-    return false;
-  }*/
-
   float halfChord = sqrtf(max(0.0f, SCREEN_RADIUS * SCREEN_RADIUS - h * h));
   float wrapLimit = halfChord + particle->radius * 1.5f;
   float fullSpan = 2.0f * wrapLimit;
 
   if (s > wrapLimit) {
-    //snprintf(b, 50, "S: %1.6f - %1.6f", s, wrapLimit);
-    //Serial.println(b);
-
     particle->x -= dirX * fullSpan;
     particle->y -= dirY * fullSpan;
 
-    s -= fullSpan;
-
-    return true;
+    return wrapLimit <= 50 ? WRAPPED_SHORT_CHORD : WRAPPED;
   }
 
-  return false;
+  return NOT_WRAPPED;
 }

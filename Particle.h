@@ -3,6 +3,7 @@
 
 #include <Adafruit_GFX.h>
 #include "Vector.h"
+#include "enums.h"
 
 extern unsigned long currentMillis;
 
@@ -29,7 +30,7 @@ public:
   Particle(float x, float y, unsigned int radius, unsigned int colour);
 
   void setMaxAge(unsigned long maxAge);
-  virtual bool move(float deltaTime);
+  virtual WAD_RESULT move(float deltaTime);
   bool goneTheDistance();
   //bool wrapAround();
   virtual void draw(GFXcanvas16 *canvas);

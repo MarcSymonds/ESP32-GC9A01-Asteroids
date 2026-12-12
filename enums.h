@@ -1,0 +1,10 @@
+#ifndef ENUMS_H
+#define ENUMS_H
+
+enum WAD_RESULT {
+  NOT_WRAPPED,
+  WRAPPED,
+  WRAPPED_SHORT_CHORD
+};
+
+#endif

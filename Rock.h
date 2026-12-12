@@ -72,13 +72,28 @@ public:
     return rockScores[size - 1];
   }
 
-  bool move(float deltaTime) override {
+  WAD_RESULT move(float deltaTime) override {
     // Returns true if the rock is wrapper across the display.
     //
-    bool wrapped = Particle::move(deltaTime);
+    WAD_RESULT wrapped = Particle::move(deltaTime);
 
-    if (wrapped) {
-      float adjustAngle = (float)random(-150, 150) / 1000.0f;
+    if (wrapped == WRAPPED || wrapped == WRAPPED_SHORT_CHORD) {
+      float adjustAngle;
+
+      // If the rock wrapped on a short chord, then adjust
+      // its vector to move inside the display.
+      //
+      if (wrapped == WRAPPED_SHORT_CHORD) {
+        float rx = x - 120;
+        float ry = y - 120;
+        float c = rx * vector->y - ry * vector->x;
+
+        if (c >= 0)
+          adjustAngle = 0.5f;
+        else
+          adjustAngle = -0.5f;
+      } else
+        adjustAngle = (float)random(-150, 150) / 1000.0f;
 
       vector->rotate(adjustAngle);
     }
@@ -105,15 +120,6 @@ public:
 
       canvas->drawLine(x + fPoint->x, y + fPoint->y, x + tPoint->x, y + tPoint->y, colour);
     }
-  }
-
-  bool isIn(float x, float y) {
-    float dx = this->x - x;
-    float dy = this->y - y;
-
-    float dist = sqrtf(dx * dx + dy * dy);
-
-    return dist < radius;
   }
 
   bool isPointInsideRock(float pointX, float pointY) {
