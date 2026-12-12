@@ -246,7 +246,7 @@ void Ship::drawLives(GFXcanvas16 *canvas, int lives) {
   float x = 120.0f - (12.0f * lives / 2.0f);
 
   for (int l = 0; l < lives; l++)
-    drawThing(canvas, x + 12 * l, 220, -M_TWOPI, shipPoints, 3, 0b0111101111101111, 0.66f);
+    drawThing(canvas, x + 12 * l, 220, -M_PI_2, shipPoints, 3, 0b0111101111101111, 0.66f);
 }
 
 void Ship::blownUp() {
