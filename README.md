@@ -16,3 +16,12 @@ The numbers at the top and bottom are just some debug (note that the font doesn'
     The numbers are the bottom are a fraction of the time between frames, and the FPS (27.8 in this case).
   
 <img width="415" height="512" alt="20261211_162552" src="https://github.com/user-attachments/assets/e82faba2-3a9c-4c28-9732-99ced3742ddd" />
+
+
+## Useful links 
+
+Hyperspace font: https://www.fontspace.com/hyperspace-font-f18038
+
+Sounds: https://classicgaming.cc/classics/asteroids/sounds
+
+Convert TTF font to Arduino GFX font: https://rop.nl/truetype2gfx/
