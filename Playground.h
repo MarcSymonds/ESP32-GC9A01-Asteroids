@@ -5,14 +5,21 @@
 
 #include "Adafruit_GC9A01A.h"
 
-extern const GFXfont *hyperspaceBold;
+extern const GFXfont *hyperspace6pt;
+extern const GFXfont *hyperspace20pt;
 
 #include "Particle.h"
 //#include "Ball.h"
 #include "Rock.h"
 #include "Ship.h"
 #include "Missile.h"
-//#include "Buttons.h"
+#include "LeaderBoard.h"
+
+enum PlaygroundStatus {
+  PS_IDLE,
+  PS_PLAYING,
+  PS_GETTING_HI_NAME
+};
 
 class Playground {
 private:
@@ -20,6 +27,8 @@ private:
   const int CENTER_Y = 120;
 
   Adafruit_GC9A01A *_tft;
+
+  LeaderBoard *leaderBoard;
 
   //std::vector<std::unique_ptr<Ball>> balls;
   std::vector<std::unique_ptr<Rock>> rocks;
@@ -34,6 +43,8 @@ private:
   unsigned long score = 0;
   int lives = 3;
 
+  PlaygroundStatus status = PS_IDLE;
+
   char printBuffer[100];
 
   int minSpeed;
@@ -42,15 +53,31 @@ private:
 
   void createARock(int x, int y, int size, bool newRock);
 
+
 public:
   Playground();
-  Playground(Adafruit_GC9A01A *tft);
+  Playground(Adafruit_GC9A01A *tft, LeaderBoard *leaderBoard);
 
   void begin();
 
   GFXcanvas16 *getCanvas();
 
+  void resetGame();
+  void setStatus(PlaygroundStatus);
+
+  bool buttonPressed = false;
+  bool anyButtonPressed();
+
+  void enableButtons();
+  void disableButtons();
+
+  int livesLeft();
+  bool isHighScore();
+  void startRecordingHighScore();
+  bool recordHighScore();
+
   //void createSomeBalls(int count);
+  void clearRocks();
   void createSomeRocks(int size);
   void fireMissile();
   void incrementScore(int score);

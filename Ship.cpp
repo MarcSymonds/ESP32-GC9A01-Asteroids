@@ -1,4 +1,3 @@
-
 #include "Utils.h"
 #include "Playground.h"
 #include "Buttons.h"
@@ -15,10 +14,18 @@ ButtonState thrustButtonState;
 
 unsigned long lastFireTime = 0;
 
+unsigned long shipActionTime = 0;
+
+float shipExplodingSpeed = 0;
+float shipExplodingDistance = 0;
+
 // The fire button is single shot. So, press to fire a shot, then wait till not pressed before allowing another shot.
 //
 void ARDUINO_ISR_ATTR fireButton(void *arg) {
   Ship *ship = static_cast<Ship *>(arg);
+
+  if (ship->status != SS_IN_GAME)
+    return;
 
   ButtonState *state = &fireButtonState;
 
@@ -46,6 +53,11 @@ void ARDUINO_ISR_ATTR fireButton(void *arg) {
 void ARDUINO_ISR_ATTR thrustButton(void *arg) {
   Ship *ship = static_cast<Ship *>(arg);
 
+  if (ship->status != SS_IN_GAME) {
+    ship->thrusting = false;
+    return;
+  }
+
   ButtonState *state = &thrustButtonState;
 
   ship->thrusting = digitalRead(state->pin) == HIGH;
@@ -53,6 +65,11 @@ void ARDUINO_ISR_ATTR thrustButton(void *arg) {
 
 void ARDUINO_ISR_ATTR leftButton(void *arg) {
   Ship *ship = static_cast<Ship *>(arg);
+
+  if (ship->status != SS_IN_GAME) {
+    ship->turning = 0;
+    return;
+  }
 
   ButtonState *state = &leftButtonState;
 
@@ -67,6 +84,11 @@ void ARDUINO_ISR_ATTR leftButton(void *arg) {
 void ARDUINO_ISR_ATTR rightButton(void *arg) {
   Ship *ship = static_cast<Ship *>(arg);
 
+  if (ship->status != SS_IN_GAME) {
+    ship->turning = 0;
+    return;
+  }
+
   ButtonState *state = &rightButtonState;
 
   if (digitalRead(state->pin) == HIGH) {
@@ -77,33 +99,43 @@ void ARDUINO_ISR_ATTR rightButton(void *arg) {
     ship->turning = 0;
 }
 
-
 Ship::Ship() {
   reset();
 }
 
 Ship::Ship(float x, float y, float rotation) {
+  reset();
   this->x = x;
   this->y = y;
   this->rotation = rotation;
 }
 
 void Ship::begin() {
-  pinMode(LEFT_PIN, INPUT_PULLDOWN);
+}
+
+void Ship::enableButtons() {
   leftButtonState.pin = LEFT_PIN;
-  attachInterruptArg(LEFT_PIN, leftButton, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(LEFT_PIN), leftButton, this, CHANGE);
 
-  pinMode(RIGHT_PIN, INPUT_PULLDOWN);
   rightButtonState.pin = RIGHT_PIN;
-  attachInterruptArg(RIGHT_PIN, rightButton, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(RIGHT_PIN), rightButton, this, CHANGE);
 
-  pinMode(THRUST_PIN, INPUT_PULLDOWN);
   thrustButtonState.pin = THRUST_PIN;
-  attachInterruptArg(THRUST_PIN, thrustButton, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(THRUST_PIN), thrustButton, this, CHANGE);
 
-  pinMode(FIRE_PIN, INPUT_PULLDOWN);
   fireButtonState.pin = FIRE_PIN;
-  attachInterruptArg(FIRE_PIN, fireButton, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(FIRE_PIN), fireButton, this, CHANGE);
+}
+
+void Ship::disableButtons() {
+  detachInterrupt(digitalPinToInterrupt(LEFT_PIN));
+  detachInterrupt(digitalPinToInterrupt(RIGHT_PIN));
+  detachInterrupt(digitalPinToInterrupt(THRUST_PIN));
+  detachInterrupt(digitalPinToInterrupt(FIRE_PIN));
+}
+
+bool Ship::anyButtonPressed() {
+  return digitalRead(LEFT_PIN) == HIGH || digitalRead(RIGHT_PIN) == HIGH || digitalRead(THRUST_PIN) == HIGH || digitalRead(FIRE_PIN) == HIGH;
 }
 
 void Ship::drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale = 1.0f) {
@@ -124,15 +156,44 @@ void Ship::drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int 
   }
 }
 
+void Ship::drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance) {
+  Point point;
+
+  for (int l = 0; l < lines; l++) {
+    float vx = cosf(restrictAngle(rotation + vectors[l])) * distance;
+    float vy = sinf(restrictAngle(rotation + vectors[l])) * distance;
+
+    Point::RotateAround(x, y, x + (thing[l][0]), y + (thing[l][1]), rotation, &point);
+
+    float sx = point.x + vx;
+    float sy = point.y + vy;
+
+    Point::RotateAround(x, y, x + (thing[l][2]), y + (thing[l][3]), rotation, &point);
+
+    float ex = point.x + vx;
+    float ey = point.y + vy;
+
+    canvas->drawLine(sx, sy, ex, ey, colour);
+  }
+}
+
 void Ship::reset() {
   x = 120;
   y = 120;
   rotation = 0;
   turning = 0;
-  status = IN_GAME;
 }
 
+void Ship::exploding(float deltaTime) {
+  shipExplodingDistance += shipExplodingSpeed * deltaTime;
+}
+
+void Ship::update(float deltaTime) {
+}
+
+
 void Ship::move(float deltaTime) {
+
   if (turning != 0)
     rotation = restrictAngle(rotation + TURN_SPEED * turning);
 
@@ -151,7 +212,7 @@ void Ship::move(float deltaTime) {
     flameOn = true;
   }
   else {
-    flameOn = true;
+    flameOn = false;
 
     if (abs(direction.x) < 1)
       direction.x = 0;
@@ -200,7 +261,7 @@ void Ship::fireMissile() {
   missiles.push_back(std::move(missile));
 }
 
-void Ship::moveMissiles(float deltaTime) { 
+void Ship::moveMissiles(float deltaTime) {
   for (std::vector<std::unique_ptr<Missile>>::iterator iter = missiles.begin(); iter != missiles.end();) {
     std::unique_ptr<Missile> &missile = *iter;
 
@@ -224,22 +285,26 @@ int Ship::getMissileCount() {
 }
 
 void Ship::draw(GFXcanvas16 *canvas) {
-  if (thrusting) {
-    if (flameOn) {
-      // Randomise the length of the flame for the coolness factor.
-      //
-      int l = random(-22, -10);
+  if (status == SS_IN_GAME) {
+    if (thrusting) {
+      if (flameOn) {
+        // Randomise the length of the flame for the coolness factor.
+        //
+        int l = random(-22, -10);
 
-      shipFlame[0][2] = l;
-      shipFlame[1][2] = l;
+        shipFlame[0][2] = l;
+        shipFlame[1][2] = l;
 
-      drawThing(canvas, x, y, rotation, shipFlame, 2, 0b1111101111000000);
+        drawThing(canvas, x, y, rotation, shipFlame, 2, 0b1111101111000000);
+      }
+
+      flameOn = !flameOn;
     }
 
-    flameOn = !flameOn;
+    drawThing(canvas, x, y, rotation, shipPoints, 3, 0xffff);
   }
-
-  drawThing(canvas, x, y, rotation, shipPoints, 3, 0xffff);
+  else if (status == SS_EXPLODING)
+    drawExplodingThing(canvas, x, y, rotation, shipPoints, shipPointsExplodingVectors, 3, 0b1111111101000101, shipExplodingDistance);
 }
 
 void Ship::drawLives(GFXcanvas16 *canvas, int lives) {
@@ -250,7 +315,11 @@ void Ship::drawLives(GFXcanvas16 *canvas, int lives) {
 }
 
 void Ship::blownUp() {
-  status = EXPLODING;
+  status = SS_EXPLODING;
+
+  shipExplodingSpeed = random(8, 16);
+  shipExplodingDistance = 0;
+  shipActionTime = millis();
 }
 
 bool Ship::hitByRock(std::unique_ptr<Rock> &rock) {
@@ -263,4 +332,18 @@ bool Ship::hitByRock(std::unique_ptr<Rock> &rock) {
     return false;
   else
     return true;
+}
+
+void Ship::startPlaying() {
+  status = SS_IN_GAME;
+
+  reset();
+}
+
+void Ship::stopPlaying() {
+  status = SS_DEMO_MODE;
+}
+
+void Ship::setButtonIntercept(void (*bi)(int)) {
+  buttonIntercept = bi;
 }

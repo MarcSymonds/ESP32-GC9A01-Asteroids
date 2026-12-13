@@ -29,6 +29,14 @@ public:
     rotatedPoint->y = x * sinf(angle) + y * cosf(angle);
   }
 
+  void move(float angle, float distance) {
+    float nx = x * cosf(angle) - y * sinf(angle);
+    float ny = x * sinf(angle) + y * cosf(angle);
+
+    x = nx;
+    y = ny;
+  }
+
   static void RotateAround(float centerX, float centerY, float pointX, float pointY, float angle, Point *rotatedPoint) {
     float dx = pointX - centerX;
     float dy = pointY - centerY;

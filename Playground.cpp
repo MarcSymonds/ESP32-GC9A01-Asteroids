@@ -3,28 +3,105 @@
 #include "Adafruit_GFX.h"
 #include "Adafruit_GC9A01A.h"
 
+#include "Buttons.h"
 #include "Utils.h"
 #include "Playground.h"
+
+//#define SHOW_STATS
+
+unsigned long pg_shipActionTime;
+
+void ARDUINO_ISR_ATTR playgroundButtonPressed(void *arg) {
+  Playground *playground = static_cast<Playground *>(arg);
+
+  playground->buttonPressed = digitalRead(LEFT_PIN) == HIGH || digitalRead(RIGHT_PIN) == HIGH || digitalRead(THRUST_PIN) == HIGH || digitalRead(FIRE_PIN) == HIGH;
+}
 
 Playground::Playground()
   : canvas(240, 240) {
 }
 
-Playground::Playground(Adafruit_GC9A01A *tft)
+Playground::Playground(Adafruit_GC9A01A *tft, LeaderBoard *leaderBoard)
   : canvas(240, 240) {
   this->_tft = tft;
-
-  //missiles.reserve(4);
+  this->leaderBoard = leaderBoard;
 
   canvas.fillRect(0, 0, 240, 240, GC9A01A_BLACK);
 };
 
 void Playground::begin() {
   ship.begin();
+  status = PS_IDLE;
+}
+
+void Playground::resetGame() {
+  lives = 3;
+  score = 0;
+  level = 1;
+}
+
+void Playground::enableButtons() {
+  buttonPressed = false;
+
+  attachInterruptArg(digitalPinToInterrupt(LEFT_PIN), playgroundButtonPressed, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(RIGHT_PIN), playgroundButtonPressed, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(THRUST_PIN), playgroundButtonPressed, this, CHANGE);
+  attachInterruptArg(digitalPinToInterrupt(FIRE_PIN), playgroundButtonPressed, this, CHANGE);
+}
+
+void Playground::disableButtons() {
+  detachInterrupt(digitalPinToInterrupt(LEFT_PIN));
+  detachInterrupt(digitalPinToInterrupt(RIGHT_PIN));
+  detachInterrupt(digitalPinToInterrupt(THRUST_PIN));
+  detachInterrupt(digitalPinToInterrupt(FIRE_PIN));
+}
+
+void Playground::setStatus(PlaygroundStatus newStatus) {
+  status = newStatus;
+
+  if (status == PS_PLAYING) {
+    ship.enableButtons();
+    ship.startPlaying();
+  }
+  else if (status == PS_GETTING_HI_NAME) {
+    leaderBoard->startGetName();
+  }
+}
+
+bool Playground::anyButtonPressed() {
+  return buttonPressed;
 }
 
 GFXcanvas16 *Playground::getCanvas() {
   return &canvas;
+}
+
+void Playground::clearRocks() {
+  rocks.clear();
+}
+
+int Playground::livesLeft() {
+  return lives;
+}
+
+bool Playground::isHighScore() {
+  return leaderBoard->isHighScore(score);
+}
+
+void Playground::startRecordingHighScore() {
+  leaderBoard->startGetName();
+}
+
+bool Playground::recordHighScore() {
+  if (leaderBoard->getName(&canvas)) {
+    leaderBoard->disableButtons();
+
+    leaderBoard->saveHighScore(score, leaderBoard->name);
+    leaderBoard->save();
+    return true;
+  }
+  else
+    return false;
 }
 
 void Playground::createSomeRocks(int size) {
@@ -139,8 +216,73 @@ void Playground::increaseLevel() {
 }
 
 void Playground::update(float deltaTime) {
-  ship.move(deltaTime);
-  ship.moveMissiles(deltaTime);  //, this);
+  if (status == PS_PLAYING) {
+    bool canSpawn = true;
+
+    switch (ship.status) {
+      case SS_EXPLODING:
+        if (millisSince(pg_shipActionTime) > 3000) {
+          ship.status = SS_DONE_EXPLODING;
+
+          pg_shipActionTime = millis();
+        }
+        else
+          ship.exploding(deltaTime);
+        break;
+
+      case SS_DONE_EXPLODING:
+        if (millisSince(pg_shipActionTime) > 4000) {
+          ship.reset();
+
+          if (--lives == 0) {
+            ship.disableButtons();
+
+            if (leaderBoard->isHighScore(score)) {
+              leaderBoard->saveHighScore(score, "MSS");
+              leaderBoard->save();
+
+              ship.status = SS_DEMO_MODE;
+            }
+            else
+              ship.status = SS_DEMO_MODE;
+          }
+          else {
+            ship.status = SS_RESPAWNING;
+
+            pg_shipActionTime = millis();
+          }
+        }
+        break;
+
+      case SS_RESPAWNING:
+        canSpawn = true;
+
+        for (int i = 0; i < rocks.size() && canSpawn; i++) {
+          std::unique_ptr<Rock> &rock = rocks[i];
+
+          unsigned long distance = distanceBetween(ship.x, ship.y, rock->x, rock->y);
+
+          if (distance < 30)
+            canSpawn = false;
+          else if (isPointingTowards(rock->x, rock->y, rock->vector->x, rock->vector->y, ship.x, ship.y, 0.3f))
+            canSpawn = false;
+        }
+
+        if (canSpawn) {
+          ship.status = SS_IN_GAME;
+        }
+        break;
+
+      default:
+        //
+        break;
+    }
+
+    //ship.update(deltaTime);
+    ship.move(deltaTime);
+  }
+
+  ship.moveMissiles(deltaTime);
 
   for (int i = 0; i < rocks.size(); i++) {
     std::unique_ptr<Rock> &rock = rocks[i];
@@ -170,7 +312,9 @@ void Playground::update(float deltaTime) {
 void Playground::checkForCollisions() {
   // Rocks: being hit, or hitting something.
   //
-  bool rockHit = false;
+  //bool rockHit = false;
+
+  unsigned long distance;
 
   std::vector<std::unique_ptr<Rock>> hitRocks;
 
@@ -179,13 +323,13 @@ void Playground::checkForCollisions() {
 
     rock->beenHit = false;
 
-    // Any player missiles hit this rock?
+    // Any player missiles hit this rock? :)
     //
-    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = ship.missiles.begin(); !rockHit && missileIter != ship.missiles.end();) {
+    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = ship.missiles.begin(); missileIter != ship.missiles.end();) {
       std::unique_ptr<Missile> &missile = *missileIter;
 
       if (!rock->beenHit) {
-        unsigned long distance = distanceBetween(missile->x, missile->y, rock->x, rock->y);
+        distance = distanceBetween(missile->x, missile->y, rock->x, rock->y);
 
         if (distance <= (rock->radius + missile->radius) && rock->isPointInsideRock(missile->x, missile->y)) {
           // User missile hit the rock, so add to the score.
@@ -195,10 +339,39 @@ void Playground::checkForCollisions() {
           rock->beenHit = true;
 
           missileIter = ship.missiles.erase(missileIter);
-        } else
+        }
+        else
           ++missileIter;
-      } else
+      }
+      else
         ++missileIter;
+    }
+
+    if (!rock->beenHit) {
+      // Did the rock hit the player? :(
+      //
+      distance = distanceBetween(ship.x, ship.y, rock->x, rock->y);
+
+      if (ship.status == SS_IN_GAME && distance <= rock->radius + 6) {
+        ship.blownUp();
+
+        for (int i = 0; i < 20; i++) {
+          std::unique_ptr<Particle> particle = std::make_unique<Particle>(ship.x, ship.y, 0, 0b1111111110011000);
+
+          particle->maxDistance = random(40, 80);
+          particle->setMaxAge(random(1750, 3000));
+
+          float a = (M_TWOPI / 20.0f) * i + ((float)random(-100, 100) / 150.0f);
+          int speed = random(15, 46);
+
+          particle->vector = std::make_unique<Vector>(ship.x / speed, ship.y / speed);
+          particle->vector->rotate(a);
+
+          particles.push_back(std::move(particle));
+        }
+
+        rock->beenHit = true;
+      }
     }
 
     // The rock was hit, so keep a record.
@@ -206,10 +379,13 @@ void Playground::checkForCollisions() {
     if (rock->beenHit) {
       hitRocks.push_back(std::move(rock));
       rockIter = rocks.erase(rockIter);
-    } else
+    }
+    else
       ++rockIter;
   }
 
+  // Go through any hit rocks, and destroy them.
+  //
   for (std::vector<std::unique_ptr<Rock>>::iterator rockIter = hitRocks.begin(); rockIter != hitRocks.end();) {
     std::unique_ptr<Rock> &rock = *rockIter;
 
@@ -236,7 +412,7 @@ void Playground::rockWasDestroyed(std::unique_ptr<Rock> &rock) {
     std::unique_ptr<Particle> particle = std::make_unique<Particle>(rock->x, rock->y, 0, 0b1111111111100000);
 
     particle->maxDistance = random(40, 60);
-    particle->setMaxAge(2000);
+    particle->setMaxAge(random(1750, 2250));
 
     float a = M_PI_2 * i + ((float)random(-100, 100) / 150.0f);
 
@@ -256,19 +432,26 @@ void Playground::rockWasDestroyed(std::unique_ptr<Rock> &rock) {
   * sent to the screen.
   */
 void Playground::draw(float deltaTime, float fps) {
-  canvas.fillRect(0, 0, 240, 240, GC9A01A_BLACK);
-
-  canvas.setTextSize(1);
-  canvas.setTextColor(0xff00);
-
   int16_t tx, ty;
   uint16_t tw, th;
 
-  snprintf(printBuffer, 100, "%ld", score);
-  canvas.getTextBounds(printBuffer, 0, 0, &tx, &ty, &tw, &th);
-  canvas.setFont(hyperspaceBold);
-  canvas.setCursor(120 - (tw / 2), 20);
-  canvas.print(printBuffer);
+  canvas.fillRect(0, 0, 240, 240, GC9A01A_BLACK);
+
+  canvas.setFont(hyperspace6pt);
+  canvas.setTextSize(1);
+
+  if (status == PS_PLAYING) {
+    canvas.setTextColor(0xffff);
+
+    snprintf(printBuffer, 100, "%ld", score);
+
+    canvas.getTextBounds(printBuffer, 0, 0, &tx, &ty, &tw, &th);
+    canvas.setCursor(120 - (tw / 2), 20);
+    canvas.print(printBuffer);
+  }
+
+#ifdef SHOW_STATS
+  canvas.setTextColor(0xff00);
 
   snprintf(printBuffer, 100, "R:%d, M:%d, P:%d", getRockCount(), getMissileCount(), getParticleCount());
 
@@ -280,8 +463,10 @@ void Playground::draw(float deltaTime, float fps) {
   canvas.getTextBounds(printBuffer, 0, 0, &tx, &ty, &tw, &th);
   canvas.setCursor(120 - (tw / 2), 200);
   canvas.print(printBuffer);
+#endif
 
-  ship.drawLives(&canvas, lives);
+  if (status == PS_PLAYING) 
+    ship.drawLives(&canvas, lives);
 
   for (int i = 0; i < particles.size(); i++)
     particles[i]->draw(&canvas);
@@ -294,7 +479,12 @@ void Playground::draw(float deltaTime, float fps) {
 
   ship.drawMissiles(&canvas);
 
-  ship.draw(&canvas);
+  if (status == PS_PLAYING)
+    ship.draw(&canvas);
+  else if (status == PS_GETTING_HI_NAME)
+    leaderBoard->getName(&canvas);
+  else if (status == PS_IDLE)
+    leaderBoard->draw(&canvas);
 
   // Send the canvas to the display.
   // This call is the most time intensive part of the whole process.

@@ -9,9 +9,12 @@
 #include "Audio.h"
 #endif
 
+#include "Buttons.h"
 #include "Utils.h"
+#include "LeaderBoard.h"
 #include "Playground.h"
 #include "Hyperspace6ptBitmaps.h"
+#include "Hyperspace8ptBitmaps.h"
 
 unsigned long currentMicros;
 unsigned long lastMicros;
@@ -29,26 +32,26 @@ unsigned long lastMillis = 0;
 
 Adafruit_GC9A01A tft(TFT_CS, TFT_DC);
 
-Playground playground(&tft);
+LeaderBoard leaderBoard;
+Playground playground(&tft, &leaderBoard);
 
 bool boardCleared = false;
 unsigned long delayTime;
 int boardsCompleted = 0;
 
-const GFXfont *hyperspaceBold = &Hyperspace6pt;
-
-//Buttons buttons;
-
-//constexpr unsigned long ulMax = std::numeric_limits<unsigned long>::max();
-
+const GFXfont *hyperspace6pt = &Hyperspace6pt;
+const GFXfont *hyperspace8pt = &Hyperspace8pt;
 
 enum GameStatus {
+  DEMO_MODE,
+  START_PLAYING,
   PLAYING,
+  RECORDING_HIGH_SCORE,
   BOARD_CLEAR_WAITING_FOR_OBJECTS,
   BOARD_CLEAR_DELAY
 };
 
-enum GameStatus gameStatus = PLAYING;
+enum GameStatus gameStatus = DEMO_MODE;
 
 #ifdef USE_AUDIO
 Audio audio;
@@ -116,6 +119,11 @@ void listDir(fs::FS &fs, const char *dirname, uint8_t levels) {
 void setup() {
   Serial.begin(115200);
 
+  pinMode(LEFT_PIN, INPUT_PULLDOWN);
+  pinMode(RIGHT_PIN, INPUT_PULLDOWN);
+  pinMode(THRUST_PIN, INPUT_PULLDOWN);
+  pinMode(FIRE_PIN, INPUT_PULLDOWN);
+
 #ifdef USE_AUDIO
   Audio::audio_info_callback = my_audio_info;
 #endif
@@ -139,9 +147,15 @@ void setup() {
 
   lastMicros = micros();
 
+  leaderBoard.begin();
   playground.begin();
+  playground.resetGame();
+  playground.createSomeRocks(3);
 
-  gameStatus = BOARD_CLEAR_DELAY;
+  gameStatus = DEMO_MODE;
+
+  playground.enableButtons();
+
   delayTime = millis() + 1500;
 
   tft.fillRect(0, 0, 240, 240, 0);
@@ -189,10 +203,51 @@ void loop() {
   playground.draw(deltaTime, fps);
 
   switch (gameStatus) {
+    case DEMO_MODE:
+      if (playground.anyButtonPressed()) {
+        playground.disableButtons();
+        playground.resetGame();
+        playground.clearRocks();
+
+        playground.setStatus(PS_PLAYING);
+
+        delayTime = currentMillis;
+
+        gameStatus = START_PLAYING;
+      }
+      break;
+
+    case START_PLAYING:
+      if (millisSince(delayTime) > 2000) {
+        playground.createSomeRocks(3);
+        gameStatus = PLAYING;
+      }
+      break;
+
     case PLAYING:
-      if (playground.getRockCount() == 0) {
+      if (playground.livesLeft() == 0) {
+        if (playground.isHighScore()) {
+          playground.setStatus(PS_GETTING_HI_NAME);
+
+          gameStatus = RECORDING_HIGH_SCORE;
+        }
+        else {
+          playground.setStatus(PS_IDLE);
+          playground.enableButtons();
+          gameStatus = DEMO_MODE;
+        }
+      }
+      else if (playground.getRockCount() == 0) {
         gameStatus = BOARD_CLEAR_WAITING_FOR_OBJECTS;
         delayTime = currentMillis;
+      }
+      break;
+
+    case RECORDING_HIGH_SCORE:
+      if (playground.recordHighScore()) {
+        gameStatus = DEMO_MODE;
+        playground.setStatus(PS_IDLE);
+        playground.enableButtons();
       }
       break;
 

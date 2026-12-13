@@ -3,19 +3,17 @@
 
 #define TURN_SPEED 0.18f
 
+#include "Rock.h"
 #include "Vector.h"
 #include "Missile.h"
 #include "Buttons.h"
 
-#define SHIP_LEFT_PIN 4
-#define SHIP_RIGHT_PIN 5
-#define SHIP_THRUST_PIN 6
-#define SHIP_FIRE_PIN 7
-
-enum ShipStatus { 
-  IN_GAME,
-  EXPLODING,
-  RESAWNING
+enum ShipStatus {
+  SS_DEMO_MODE,
+  SS_IN_GAME,
+  SS_EXPLODING,
+  SS_DONE_EXPLODING,
+  SS_RESPAWNING
 };
 
 // Forward declare this class so that Ship knows it exists.
@@ -30,13 +28,17 @@ private:
     { -4, -3, -4, 3 }
   };
 
+  float shipPointsExplodingVectors[3]{ -M_PI_2, M_PI_2, M_PI };
+
   int shipFlame[2][4]{
     { -5, -3, -22, 0 },
     { -5, 3, -22, 0 }
   };
 
   void drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale);
+  void drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance);
 
+  void (*buttonIntercept)(int) = NULL;
 public:
   float x;
   float y;
@@ -58,21 +60,35 @@ public:
   Ship(float x, float y, float rotation);
 
   void begin();
-
   void reset();
+
+  void enableButtons();
+  void disableButtons();
+
+  void update(float deltaTime);
   void move(float deltaTime);
   void wrapAround();
+
   bool canFireMissile();
   void fireMissile();
-  void moveMissiles(float deltaTime);//, Playground *playground);
+  void moveMissiles(float deltaTime);  //, Playground *playground);
   void drawMissiles(GFXcanvas16 *canvas);
   int getMissileCount();
+
   void draw(GFXcanvas16 *canvas);
 
   void drawLives(GFXcanvas16 *canvas, int);
 
   bool hitByRock(std::unique_ptr<Rock> &rock);
   void blownUp();
+  void exploding(float);
+
+  bool anyButtonPressed();
+
+  void startPlaying();
+  void stopPlaying();
+
+  void setButtonIntercept(void (*)(int));
 };
 
 #endif
