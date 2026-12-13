@@ -9,7 +9,7 @@
 
 //#define SHOW_STATS
 
-unsigned long pg_shipActionTime;
+//unsigned long pg_shipActionTime;
 
 void ARDUINO_ISR_ATTR playgroundButtonPressed(void *arg) {
   Playground *playground = static_cast<Playground *>(arg);
@@ -221,35 +221,28 @@ void Playground::update(float deltaTime) {
 
     switch (ship.status) {
       case SS_EXPLODING:
-        if (millisSince(pg_shipActionTime) > 3000) {
+        if (millisSince(ship.shipActionTime) > 3000) {
           ship.status = SS_DONE_EXPLODING;
 
-          pg_shipActionTime = millis();
+          ship.shipActionTime = millis();
         }
         else
           ship.exploding(deltaTime);
         break;
 
       case SS_DONE_EXPLODING:
-        if (millisSince(pg_shipActionTime) > 4000) {
+        if (millisSince(ship.shipActionTime) > 4000) {
           ship.reset();
 
           if (--lives == 0) {
             ship.disableButtons();
 
-            if (leaderBoard->isHighScore(score)) {
-              leaderBoard->saveHighScore(score, "MSS");
-              leaderBoard->save();
-
-              ship.status = SS_DEMO_MODE;
-            }
-            else
-              ship.status = SS_DEMO_MODE;
+            ship.status = SS_DEMO_MODE;
           }
           else {
             ship.status = SS_RESPAWNING;
 
-            pg_shipActionTime = millis();
+            ship.shipActionTime = millis();
           }
         }
         break;
@@ -440,15 +433,15 @@ void Playground::draw(float deltaTime, float fps) {
   canvas.setFont(hyperspace6pt);
   canvas.setTextSize(1);
 
-  if (status == PS_PLAYING) {
-    canvas.setTextColor(0xffff);
+  //if (status == PS_PLAYING) {
+  canvas.setTextColor(0xffff);
 
-    snprintf(printBuffer, 100, "%ld", score);
+  snprintf(printBuffer, 100, "%ld", score);
 
-    canvas.getTextBounds(printBuffer, 0, 0, &tx, &ty, &tw, &th);
-    canvas.setCursor(120 - (tw / 2), 20);
-    canvas.print(printBuffer);
-  }
+  canvas.getTextBounds(printBuffer, 0, 0, &tx, &ty, &tw, &th);
+  canvas.setCursor(120 - (tw / 2), 20);
+  canvas.print(printBuffer);
+  //}
 
 #ifdef SHOW_STATS
   canvas.setTextColor(0xff00);
@@ -465,7 +458,7 @@ void Playground::draw(float deltaTime, float fps) {
   canvas.print(printBuffer);
 #endif
 
-  if (status == PS_PLAYING) 
+  if (status == PS_PLAYING)
     ship.drawLives(&canvas, lives);
 
   for (int i = 0; i < particles.size(); i++)

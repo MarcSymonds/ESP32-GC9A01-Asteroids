@@ -45,6 +45,8 @@ public:
 
   ShipStatus status;
 
+  unsigned long shipActionTime = 0;
+
   float rotation = 0;
 
   int turning = 0;

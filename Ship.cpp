@@ -14,8 +14,6 @@ ButtonState thrustButtonState;
 
 unsigned long lastFireTime = 0;
 
-unsigned long shipActionTime = 0;
-
 float shipExplodingSpeed = 0;
 float shipExplodingDistance = 0;
 
@@ -303,8 +301,8 @@ void Ship::draw(GFXcanvas16 *canvas) {
 
     drawThing(canvas, x, y, rotation, shipPoints, 3, 0xffff);
   }
-  else if (status == SS_EXPLODING)
-    drawExplodingThing(canvas, x, y, rotation, shipPoints, shipPointsExplodingVectors, 3, 0b1111111101000101, shipExplodingDistance);
+  else if (status == SS_EXPLODING) 
+    drawExplodingThing(canvas, x, y, rotation, shipPoints, shipPointsExplodingVectors, 3, 0b1111111101001111, shipExplodingDistance);
 }
 
 void Ship::drawLives(GFXcanvas16 *canvas, int lives) {
@@ -322,6 +320,9 @@ void Ship::blownUp() {
   shipActionTime = millis();
 }
 
+/*!
+ * @brief Determine if a rock has hit the ship :(
+ */
 bool Ship::hitByRock(std::unique_ptr<Rock> &rock) {
   float dx = x - rock->x;
   float dy = y - rock->y;

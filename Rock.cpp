@@ -1,2 +1,2 @@
-int rockScores[3] = { 20, 10, 5 };
+int rockScores[3] = { 100, 50, 20 };
 
