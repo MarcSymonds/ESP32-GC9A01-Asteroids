@@ -29,7 +29,7 @@ WAD_RESULT Particle::move(float deltaTime) {
   x += dx;
   y += dy;
 
-  WAD_RESULT wrapped = wrapAroundDisplay(this, vector->x *deltaTime, vector->y * deltaTime);
+  WAD_RESULT wrapped = wrapAroundDisplay(this, vector->x * deltaTime, vector->y * deltaTime);
 
   if (maxDistance > 0)
     distance += sqrtf(dx * dx + dy * dy);
@@ -41,15 +41,15 @@ bool Particle::goneTheDistance() {
   if (maxDistance > 0 && distance >= maxDistance)
     return true;
 
-  if (maxAge > 0 && aged(startTime, maxAge))
+  if (maxAge > 0 && millisSince(startTime) >= maxAge)
     return true;
 
   return false;
 }
 
 //bool Particle::wrapAround(float deltaTime) {
-  //return wrapAroundDisplay(this, radius, vector->x * deltaTime, vector->y * deltaTime);
-  /*float r = 120.0f + radius;
+//return wrapAroundDisplay(this, radius, vector->x * deltaTime, vector->y * deltaTime);
+/*float r = 120.0f + radius;
 
     float maxDist = r + radius;
 

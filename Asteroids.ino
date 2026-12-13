@@ -228,6 +228,7 @@ void loop() {
       if (playground.livesLeft() == 0) {
         if (playground.isHighScore()) {
           playground.setStatus(PS_GETTING_HI_NAME);
+          playground.startRecordingHighScore();
 
           gameStatus = RECORDING_HIGH_SCORE;
         }
@@ -270,7 +271,7 @@ void loop() {
   }
 }
 
-unsigned long aged(unsigned long startTime, unsigned long maxAge) {
+/*unsigned long aged(unsigned long startTime, unsigned long maxAge) {
   unsigned long timePassed;
 
   if (currentMillis < startTime)
@@ -279,4 +280,4 @@ unsigned long aged(unsigned long startTime, unsigned long maxAge) {
     timePassed = currentMillis - startTime;
 
   return timePassed >= maxAge;
-}
+}*/

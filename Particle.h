@@ -7,7 +7,7 @@
 
 extern unsigned long currentMillis;
 
-unsigned long aged(unsigned long, unsigned long);
+//unsigned long aged(unsigned long, unsigned long);
 
 class Particle {
 private:
