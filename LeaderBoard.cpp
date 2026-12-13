@@ -29,7 +29,7 @@ int charIndex(char c) {
 void ARDUINO_ISR_ATTR nextNameLetter(void *arg) {
   LeaderBoard *leaderBoard = static_cast<LeaderBoard *>(arg);
 
-  if (millisSince(debounceTime) < 250)
+  if (millisSince(debounceTime) < 150)
     return;
 
   debounceTime = millis();
@@ -47,7 +47,7 @@ void ARDUINO_ISR_ATTR nextNameLetter(void *arg) {
 void ARDUINO_ISR_ATTR prevNameLetter(void *arg) {
   LeaderBoard *leaderBoard = static_cast<LeaderBoard *>(arg);
 
-  if (millisSince(debounceTime) < 250)
+  if (millisSince(debounceTime) < 150)
     return;
 
   debounceTime = millis();
@@ -65,7 +65,7 @@ void ARDUINO_ISR_ATTR prevNameLetter(void *arg) {
 void ARDUINO_ISR_ATTR enterNameLetter(void *arg) {
   LeaderBoard *leaderBoard = static_cast<LeaderBoard *>(arg);
 
-  if (millisSince(debounceTime) < 250)
+  if (millisSince(debounceTime) < 150)
     return;
 
   debounceTime = millis();
@@ -81,7 +81,7 @@ void LeaderBoard::begin() {
 
   size_t len = preferences.getBytesLength(Pref_LeaderBoard);
 
-  if (len == sizeof(leaderBoard)) 
+  if (len == sizeof(leaderBoard))
     preferences.getBytes(Pref_LeaderBoard, leaderBoard, sizeof(leaderBoard));
   else {
     for (int i = 0; i < MAX_LEADER_BOARD; i++) {
@@ -93,6 +93,9 @@ void LeaderBoard::begin() {
   preferences.end();
 }
 
+/*!
+ * @brief Save the leaderboard to Preferences.
+*/
 void LeaderBoard::save() {
   preferences.begin(Pref_GameData, false);
   preferences.putBytes(Pref_LeaderBoard, leaderBoard, sizeof(leaderBoard));
@@ -103,6 +106,12 @@ bool LeaderBoard::isHighScore(int score) {
   return score > leaderBoard[MAX_LEADER_BOARD - 1].score;
 }
 
+/*!
+ * @brief Save the score and name to the leaderboard.
+ *
+ * @param score
+ * @param name
+ */
 void LeaderBoard::saveHighScore(int score, char *name) {
   for (int j = 0; j < MAX_LEADER_BOARD; j++) {
     if (score > leaderBoard[j].score) {
@@ -117,20 +126,25 @@ void LeaderBoard::saveHighScore(int score, char *name) {
   }
 }
 
+/*!
+ * @brief Draw the leaderboard on to the canvas.
+ *
+ * @param canvas
+ */
 void LeaderBoard::draw(GFXcanvas16 *canvas) {
   int16_t tx, ty;
   uint16_t tw, th;
 
   char b[30];
 
-  hsFade += hsFadeDir;
+  /*hsFade += hsFadeDir;
 
   if (hsFade == 0 || hsFade == 7)
-    hsFadeDir = -hsFadeDir;
+    hsFadeDir = -hsFadeDir;*/
 
-  unsigned int c = 0xffffU ^ (hsFade | (hsFade << 6) | (hsFade << 11));
+  //unsigned int c = 0xffffU;  // ^ (hsFade | (hsFade << 6) | (hsFade << 11));
 
-  canvas->setTextColor(c);
+  canvas->setTextColor(0xffffU);
 
   snprintf(b, 30, "High Scores");
 
@@ -151,18 +165,27 @@ void LeaderBoard::draw(GFXcanvas16 *canvas) {
   }
 }
 
+/*!
+ * @brief Set up buttons to use during entering name for the leaderboard.
+ */
 void LeaderBoard::enableButtons() {
   attachInterruptArg(digitalPinToInterrupt(LEFT_PIN), prevNameLetter, this, RISING);
   attachInterruptArg(digitalPinToInterrupt(RIGHT_PIN), nextNameLetter, this, RISING);
   attachInterruptArg(digitalPinToInterrupt(FIRE_PIN), enterNameLetter, this, RISING);
 }
 
+/*!
+ * @brief Detach the buttons.
+ */
 void LeaderBoard::disableButtons() {
   detachInterrupt(digitalPinToInterrupt(LEFT_PIN));
   detachInterrupt(digitalPinToInterrupt(RIGHT_PIN));
   detachInterrupt(digitalPinToInterrupt(FIRE_PIN));
 }
 
+/*!
+ * @brief Start the process for the user to enter their name for the leaderboard.
+ */
 void LeaderBoard::startGetName() {
   nameIdx = 0;
   hsFade = 0;
@@ -172,6 +195,13 @@ void LeaderBoard::startGetName() {
   enableButtons();
 }
 
+/*!
+ * @brief Draw the fields for the user to enter their name for the leaderboard.
+ * The actual selecting of the letters is performed in the button interrupts
+ * above.
+ *
+ * @param canvas
+ */
 bool LeaderBoard::getName(GFXcanvas16 *canvas) {
   int16_t tx, ty;
   uint16_t tw, th;
