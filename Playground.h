@@ -12,6 +12,7 @@ extern const GFXfont *hyperspace20pt;
 //#include "Ball.h"
 #include "Rock.h"
 #include "Ship.h"
+#include "Saucer.h"
 #include "Missile.h"
 #include "LeaderBoard.h"
 
@@ -36,6 +37,7 @@ private:
   std::vector<std::unique_ptr<Particle>> particles;
 
   Ship ship;
+  Saucer saucer;
 
   GFXcanvas16 canvas;
 
@@ -53,6 +55,9 @@ private:
 
   void createARock(int x, int y, int size, bool newRock);
 
+  unsigned long saucerTime;
+  unsigned long saucerCountdown;
+  int saucersSpawnedOnLevel = 0;
 
 public:
   Playground();
@@ -94,6 +99,9 @@ public:
 
   void checkForCollisions();
 
+  void createExplosionParticles(float x, float y, int count);
+
+  void resetSaucerSpawnTime();
   /*
 void resolveBallCollision(Ball& a, Ball& b) {
     // 1. Vector from ball A to ball B

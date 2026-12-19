@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <Math.h>
 
 #include "Adafruit_GFX.h"
 #include "Adafruit_GC9A01A.h"
 
+#include "Saucer.h"
 #include "Buttons.h"
 #include "Utils.h"
 #include "Playground.h"
@@ -38,6 +40,8 @@ void Playground::resetGame() {
   lives = 3;
   score = 0;
   level = 1;
+
+  resetSaucerSpawnTime();
 }
 
 void Playground::enableButtons() {
@@ -116,8 +120,8 @@ void Playground::createSomeRocks(int size) {
 
   int r = 0;
   while (r < rockCount) {
-    int x = random(20, 220);
-    int y = random(20, 220);
+    int x = random(-20, 220);
+    int y = random(-20, 220);
 
     float dx = ship.x - x;
     float dy = ship.y - y;
@@ -187,10 +191,6 @@ void Playground::createARock(int x, int y, int size, bool newRock = false) {
   rocks.push_back(std::move(rock));
 }
 
-void Playground::fireMissile() {
-  ship.fireMissile();
-}
-
 void Playground::incrementScore(int score) {
   this->score += score;
 }
@@ -212,6 +212,8 @@ int Playground::getParticleCount() {
 }
 
 void Playground::increaseLevel() {
+  saucersSpawnedOnLevel = 0;
+  resetSaucerSpawnTime();
   ++level;
 }
 
@@ -250,19 +252,23 @@ void Playground::update(float deltaTime) {
       case SS_RESPAWNING:
         canSpawn = true;
 
-        for (int i = 0; i < rocks.size() && canSpawn; i++) {
-          std::unique_ptr<Rock> &rock = rocks[i];
+        if (saucer.status == SC_IDLE) {
+          for (int i = 0; i < rocks.size() && canSpawn; i++) {
+            std::unique_ptr<Rock> &rock = rocks[i];
 
-          unsigned long distance = distanceBetween(ship.x, ship.y, rock->x, rock->y);
+            unsigned long distance = distanceBetween(ship.x, ship.y, rock->x, rock->y);
 
-          if (distance < 30)
-            canSpawn = false;
-          else if (isPointingTowards(rock->x, rock->y, rock->vector->x, rock->vector->y, ship.x, ship.y, 0.3f))
-            canSpawn = false;
-        }
+            if (distance < 30)
+              canSpawn = false;
+            else if (isPointingTowards(rock->x, rock->y, rock->vector->x, rock->vector->y, ship.x, ship.y, 0.3f))
+              canSpawn = false;
+          }
 
-        if (canSpawn) {
-          ship.status = SS_IN_GAME;
+          if (canSpawn) {
+            ship.status = SS_IN_GAME;
+
+            resetSaucerSpawnTime();
+          }
         }
         break;
 
@@ -271,11 +277,43 @@ void Playground::update(float deltaTime) {
         break;
     }
 
-    //ship.update(deltaTime);
     ship.move(deltaTime);
+
+    if (ship.status == SS_IN_GAME && saucer.status == SC_IDLE && millisSince(saucerTime) > saucerCountdown) {
+      // Calculate a ration of spawning a small or large saucer.
+      //
+      int ratio = saucersSpawnedOnLevel > 5 ? 10 : std::max(30U, 110 - level * 5);
+
+      saucer.spawn(ratio);
+
+      ++saucersSpawnedOnLevel;
+    }
+  }
+
+  switch (saucer.status) {
+    case SC_IN_GAME:
+      if (saucer.move(deltaTime)) {
+        // saucer moved out of playground.
+        //
+        resetSaucerSpawnTime();
+      }
+      else if (ship.status == SS_IN_GAME)
+        saucer.fireMissile(&ship, level, saucersSpawnedOnLevel);
+      break;
+
+    case SC_EXPLODING:
+      if (millisSince(saucer.actionTime) > 4000) {
+        saucer.status = SC_IDLE;
+        resetSaucerSpawnTime();
+      }
+      break;
+
+    default:
+      break;
   }
 
   ship.moveMissiles(deltaTime);
+  saucer.moveMissiles(deltaTime);
 
   for (int i = 0; i < rocks.size(); i++) {
     std::unique_ptr<Rock> &rock = rocks[i];
@@ -318,7 +356,7 @@ void Playground::checkForCollisions() {
 
     // Any player missiles hit this rock? :)
     //
-    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = ship.missiles.begin(); missileIter != ship.missiles.end();) {
+    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = ship.missiles.begin(); missileIter != ship.missiles.end() && !rock->beenHit;) {
       std::unique_ptr<Missile> &missile = *missileIter;
 
       if (!rock->beenHit) {
@@ -340,28 +378,49 @@ void Playground::checkForCollisions() {
         ++missileIter;
     }
 
-    if (!rock->beenHit) {
+    // Any saucer missiles hit this rock?
+    //
+    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = saucer.missiles.begin(); missileIter != saucer.missiles.end();) {
+      std::unique_ptr<Missile> &missile = *missileIter;
+
+      if (!rock->beenHit) {
+        distance = distanceBetween(missile->x, missile->y, rock->x, rock->y);
+
+        if (distance <= (rock->radius + missile->radius) && rock->isPointInsideRock(missile->x, missile->y)) {
+          rock->beenHit = true;
+
+          missileIter = saucer.missiles.erase(missileIter);
+        }
+        else
+          ++missileIter;
+      }
+      else
+        ++missileIter;
+    }
+
+    if (!rock->beenHit && saucer.status == SC_IN_GAME) {
+      // Did the rock hit the saucer? :)
+      //
+      distance = distanceBetween(saucer.x, saucer.y, rock->x, rock->y);
+
+      if (distance < rock->radius + 7) {
+        if (doObjectsIntersect(rock->getRotatedPoints(), ROCK_VERTICES, rock->x, rock->y, saucer.getScaledPoints(), 8, saucer.x, saucer.y)) {
+          saucer.blownUp();
+          createExplosionParticles(saucer.x, saucer.y, 14);
+
+          rock->beenHit = true;
+        }
+      }
+    }
+
+    if (!rock->beenHit && ship.status == SS_IN_GAME) {
       // Did the rock hit the player? :(
       //
       distance = distanceBetween(ship.x, ship.y, rock->x, rock->y);
 
-      if (ship.status == SS_IN_GAME && distance <= rock->radius + 6) {
+      if (distance <= rock->radius + 6) {
         ship.blownUp();
-
-        for (int i = 0; i < 20; i++) {
-          std::unique_ptr<Particle> particle = std::make_unique<Particle>(ship.x, ship.y, 0, 0b1111111110011000);
-
-          particle->maxDistance = random(40, 80);
-          particle->setMaxAge(random(1750, 3000));
-
-          float a = (M_TWOPI / 20.0f) * i + ((float)random(-100, 100) / 150.0f);
-          int speed = random(15, 46);
-
-          particle->vector = std::make_unique<Vector>(ship.x / speed, ship.y / speed);
-          particle->vector->rotate(a);
-
-          particles.push_back(std::move(particle));
-        }
+        createExplosionParticles(ship.x, ship.y, 20);
 
         rock->beenHit = true;
       }
@@ -377,6 +436,64 @@ void Playground::checkForCollisions() {
       ++rockIter;
   }
 
+  if (ship.status == SS_IN_GAME) {
+    // Did any of the saucer missiles hit the player?
+    //
+    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = saucer.missiles.begin(); missileIter != saucer.missiles.end();) {
+      std::unique_ptr<Missile> &missile = *missileIter;
+
+      distance = distanceBetween(missile->x, missile->y, ship.x, ship.y);
+
+      if (distance <= 12) {
+        if (isPointInside(ship.getRotatedPoints(), 3, missile->x, missile->y)) {
+          ship.blownUp();
+          createExplosionParticles(ship.x, ship.y, 20);
+
+          missileIter = saucer.missiles.erase(missileIter);
+        }
+        else
+          ++missileIter;
+      }
+      else
+        ++missileIter;
+    }
+  }
+
+  if (saucer.status == SC_IN_GAME) {
+    // Did any of the user missiles hit the saucer?
+    //
+    for (std::vector<std::unique_ptr<Missile>>::iterator missileIter = ship.missiles.begin(); missileIter != ship.missiles.end();) {
+      std::unique_ptr<Missile> &missile = *missileIter;
+
+      distance = distanceBetween(missile->x, missile->y, saucer.x, saucer.y);
+
+      if (distance < 12 && isPointInside(saucer.getRotatedPoints(), 8, missile->x, missile->y, 0, 0)) {
+        incrementScore(saucer.scoreValue());
+
+        saucer.blownUp();
+        createExplosionParticles(saucer.x, saucer.y, 14);
+
+        missileIter = ship.missiles.erase(missileIter);
+      }
+      else
+        ++missileIter;
+    }
+  }
+
+  if (saucer.status == SC_IN_GAME && ship.status == SS_IN_GAME) {
+    distance = distanceBetween(ship.x, ship.y, saucer.x, saucer.y);
+
+    if (distance < 12) {
+      if (doObjectsIntersect(saucer.getRotatedPoints(), 8, 0, 0, ship.getRotatedPoints(), 3, 0, 0)) {
+        saucer.blownUp();
+        createExplosionParticles(saucer.x, saucer.y, 14);
+
+        ship.blownUp();
+        createExplosionParticles(ship.x, ship.y, 20);
+      }
+    }
+  }
+
   // Go through any hit rocks, and destroy them.
   //
   for (std::vector<std::unique_ptr<Rock>>::iterator rockIter = hitRocks.begin(); rockIter != hitRocks.end();) {
@@ -389,7 +506,7 @@ void Playground::checkForCollisions() {
 }
 
 void Playground::rockWasDestroyed(std::unique_ptr<Rock> &rock) {
-  // The hit rock is delete above.
+  // The hit rock is deleted above.
   //
   if (rock->size > 1) {
     // If the hit rock was not the smallest rock, then create some new rocks, the
@@ -472,6 +589,9 @@ void Playground::draw(float deltaTime, float fps) {
 
   ship.drawMissiles(&canvas);
 
+  saucer.drawMissiles(&canvas);
+  saucer.draw(&canvas);
+
   if (status == PS_PLAYING)
     ship.draw(&canvas);
   else if (status == PS_GETTING_HI_NAME)
@@ -483,4 +603,26 @@ void Playground::draw(float deltaTime, float fps) {
   // This call is the most time intensive part of the whole process.
   //
   _tft->drawRGBBitmap(0, 0, canvas.getBuffer(), canvas.width(), canvas.height());
+}
+
+void Playground::createExplosionParticles(float x, float y, int count) {
+  for (int i = 0; i < count; i++) {
+    std::unique_ptr<Particle> particle = std::make_unique<Particle>(x, y, 0, 0b1111111110011000);
+
+    particle->maxDistance = random(40, 80);
+    particle->setMaxAge(random(1750, 3000));
+
+    float a = (M_TWOPI / 20.0f) * i + ((float)random(-100, 100) / 150.0f);
+    int speed = random(15, 46);
+
+    particle->vector = std::make_unique<Vector>(x / speed, y / speed);
+    particle->vector->rotate(a);
+
+    particles.push_back(std::move(particle));
+  }
+}
+
+void Playground::resetSaucerSpawnTime() {
+  saucerTime = millis();
+  saucerCountdown = std::max(12000UL, 50000UL - random(0, level) * 500UL);
 }

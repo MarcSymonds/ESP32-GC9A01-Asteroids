@@ -23,6 +23,9 @@ bool onSegment(Point *p, Point *q, Point *r) {
 }
 
 bool doLinesIntersect(Point *af, Point *at, Point *bf, Point *bt) {
+  //Serial.printf("LINE [%1.6f, %1.6f].[%1.6f, %1.6f] - [%1.6f, %1.6f].[%1.6f, %1.6f]", af->x, af->y, at->x, at->y, bf->x, bf->y, bt->x, bt->y);
+  //Serial.println();
+
   int o1 = orientation(af, at, bf);
   int o2 = orientation(af, bf, bt);
   int o3 = orientation(bf, bt, af);
@@ -46,6 +49,79 @@ bool doLinesIntersect(Point *af, Point *at, Point *bf, Point *bt) {
   return false;
 }
 
+bool doObjectsIntersect(int (*obj1Points)[4], int obj1Lines, float obj1X, float obj1Y, int (*obj2Points)[4], int obj2Lines, float obj2X, float obj2Y) {
+  Point p1f;
+  Point p1t;
+  Point p2f;
+  Point p2t;
+
+  for (int o1 = 0; o1 < obj1Lines; o1++) {
+    p1f.set(obj1X + obj1Points[o1][0], obj1Y + obj1Points[o1][1]);
+    p1t.set(obj1X + obj1Points[o1][2], obj1Y + obj1Points[o1][3]);
+
+    for (int o2 = 0; o2 < obj2Lines; o2++) {
+      p2f.set(obj2X + obj2Points[o2][0], obj2Y + obj2Points[o2][1]);
+      p2t.set(obj2X + obj2Points[o2][2], obj2Y + obj2Points[o2][3]);
+
+      if (doLinesIntersect(&p1f, &p1t, &p2f, &p2t))
+        return true;
+    }
+  }
+
+  return false;
+}
+
+bool doObjectsIntersect(Point *obj1Points, int obj1PointCount, float obj1X, float obj1Y, int (*obj2Points)[4], int obj2Lines, float obj2X, float obj2Y) {
+  Point p1f;
+  Point p1t;
+  Point p2f;
+  Point p2t;
+
+  Point *pf;
+
+  for (int o1 = 0; o1 < obj1PointCount; o1++) {
+    pf = o1 == 0 ? &obj1Points[obj1PointCount - 1] : &obj1Points[o1 - 1];
+
+    p1f.set(pf->x + obj1X, pf->y + obj1Y);
+    p1t.set(obj1Points[o1].x + obj1X, obj1Points[o1].y + obj1Y);
+
+    for (int o2 = 0; o2 < obj2Lines; o2++) {
+      p2f.set(obj2X + obj2Points[o2][0], obj2Y + obj2Points[o2][1]);
+      p2t.set(obj2X + obj2Points[o2][2], obj2Y + obj2Points[o2][3]);
+
+      if (doLinesIntersect(&p1f, &p1t, &p2f, &p2t))
+        return true;
+    }
+  }
+
+  return false;
+}
+
+bool doObjectsIntersect(Point *obj1Points, int obj1PointCount, float obj1X, float obj1Y, Point (*obj2Points)[2], int obj2PointCount, float obj2X, float obj2Y) {
+  Point p1f;
+  Point p1t;
+  Point p2f;
+  Point p2t;
+
+  Point *pf;
+
+  for (int o1 = 0; o1 < obj1PointCount; o1++) {
+    pf = o1 == 0 ? &obj1Points[obj1PointCount - 1] : &obj1Points[o1 - 1];
+
+    p1f.set(pf->x + obj1X, pf->y + obj1Y);
+    p1t.set(obj1Points[o1].x + obj1X, obj1Points[o1].y + obj1Y);
+
+    for (int o2 = 0; o2 < obj2PointCount; o2++) {
+      p2f.set(obj2X + obj2Points[o2][0].x, obj2Y + obj2Points[o2][0].y);
+      p2t.set(obj2X + obj2Points[o2][1].x, obj2Y + obj2Points[o2][1].y);
+
+      if (doLinesIntersect(&p1f, &p1t, &p2f, &p2t))
+        return true;
+    }
+  }
+
+  return false;
+}
 
 bool isPointInside(Point *points, int numPoints, float x, float y, float offsetX = 0, float offsetY = 0) {
   bool inside = false;
@@ -61,6 +137,27 @@ bool isPointInside(Point *points, int numPoints, float x, float y, float offsetX
       float vt = (y - (offsetY + fPoint->y)) / ((offsetY + tPoint->y) - (offsetY + fPoint->y));
 
       if (x < (offsetX + fPoint->x) + vt * ((offsetX + tPoint->x) - (offsetX + fPoint->x)))
+        inside = !inside;
+    }
+  }
+
+  return inside;
+}
+
+bool isPointInside(Point (*points)[2], int numPoints, float x, float y) {
+  bool inside = false;
+
+  Point *fPoint;
+  Point *tPoint;
+
+  for (int i = 0; i < numPoints; i++) {
+    fPoint = &points[i][0];
+    tPoint = &points[i][1];
+
+    if ((fPoint->y <= y && tPoint->y > y) || (fPoint->y > y && tPoint->y <= y)) {
+      float vt = (y - fPoint->y) / (tPoint->y - fPoint->y);
+
+      if (x < fPoint->x + vt * (tPoint->x - fPoint->x))
         inside = !inside;
     }
   }
@@ -128,8 +225,9 @@ unsigned long millisSince(unsigned long startTime) {
   * @brief Wrap a particle from one edge of the display to another.
   *
   * If a particle has moved out the edge of the display, then wrap
-  * it back to the other side of the display. This works differently
-  * to rectangular screens.
+  * it back to the other side of the display along a chord in the
+  * direction of travel. This works differently to rectangular
+  * screens.
   *
   * This is based on an AI response on how to do this:-
   *
@@ -144,7 +242,8 @@ unsigned long millisSince(unsigned long startTime) {
   * @param vx
   * @param vy
   *
-  * @return true if the particle was wrapped.
+  * @return a flag indicating if the particle was wrapped, with 
+  * an option if the chord was short.
   */
 
 WAD_RESULT wrapAroundDisplay(Particle *particle, float vx, float vy) {
@@ -153,8 +252,8 @@ WAD_RESULT wrapAroundDisplay(Particle *particle, float vx, float vy) {
   float dirX = vx / speed;
   float dirY = vy / speed;
 
-  float relX = particle->x - SCREEN_RADIUS;
-  float relY = particle->y - SCREEN_RADIUS;
+  float relX = particle->x - SCREEN_RADIUS;  // X distance between particle and screen edge.
+  float relY = particle->y - SCREEN_RADIUS;  // Y distance between particle and screen edge.
 
   float s = relX * dirX + relY * dirY;
   float h = relX * dirY - relY * dirX;
@@ -162,6 +261,13 @@ WAD_RESULT wrapAroundDisplay(Particle *particle, float vx, float vy) {
   float halfChord = sqrtf(max(0.0f, SCREEN_RADIUS * SCREEN_RADIUS - h * h));
   float wrapLimit = halfChord + particle->radius * 1.5f;
   float fullSpan = 2.0f * wrapLimit;
+
+  float dist = hypotf(relX, relY);
+
+  /*if (dist > 140) {
+    Serial.printf("DIST %1.6f, %1.6f - %1.6f [%1.6f, %1.6f]", particle->x, particle->y, dist, s, wrapLimit);
+    Serial.println();
+  }*/
 
   if (s > wrapLimit) {
     particle->x -= dirX * fullSpan;
@@ -171,4 +277,58 @@ WAD_RESULT wrapAroundDisplay(Particle *particle, float vx, float vy) {
   }
 
   return NOT_WRAPPED;
+}
+
+void drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale) {
+  Point point;
+
+  for (int l = 0; l < lines; l++) {
+    Point::RotateAround(x, y, x + (thing[l][0] * scale), y + (thing[l][1] * scale), rotation, &point);
+
+    float sx = point.x;
+    float sy = point.y;
+
+    Point::RotateAround(x, y, x + (thing[l][2] * scale), y + (thing[l][3] * scale), rotation, &point);
+
+    float ex = point.x;
+    float ey = point.y;
+
+    canvas->drawLine(sx, sy, ex, ey, colour);
+  }
+}
+
+void drawThing(GFXcanvas16 *canvas, Point (*thing)[2], int lines, unsigned int colour) {
+  for (int l = 0; l < lines; l++)
+    canvas->drawLine(thing[l][0].x, thing[l][0].y, thing[l][1].x, thing[l][1].y, colour);
+}
+
+void drawThing(GFXcanvas16 *canvas, Point *thing, int lines, unsigned int colour) {
+  Point *pf;
+
+  for (int p = 0; p < lines; p++) {
+    pf = p == 0 ? &thing[lines - 1] : &thing[p - 1];
+
+    canvas->drawLine(pf->x, pf->y, thing[p].x, thing[p].y, colour);
+  }
+}
+
+void drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance) {
+  Point point;
+
+  for (int l = 0; l < lines; l++) {
+    float vx = cosf(restrictAngle(rotation + vectors[l])) * distance;
+    float vy = sinf(restrictAngle(rotation + vectors[l])) * distance;
+
+    Point::RotateAround(x, y, x + (thing[l][0]), y + (thing[l][1]), rotation, &point);
+
+    float sx = point.x + vx;
+    float sy = point.y + vy;
+
+    Point::RotateAround(x, y, x + (thing[l][2]), y + (thing[l][3]), rotation, &point);
+
+    float ex = point.x + vx;
+    float ey = point.y + vy;
+
+    canvas->drawLine(sx, sy, ex, ey, colour);
+  }
 }

@@ -16,6 +16,11 @@ public:
     this->y = y;
   }
 
+  void set(float x, float y) {
+    this->x = x;
+    this->y = y;
+  }
+
   void rotate(float angle) {
     float nx = x * cosf(angle) - y * sinf(angle);
     float ny = x * sinf(angle) + y * cosf(angle);

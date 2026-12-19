@@ -28,6 +28,8 @@ private:
     { -4, -3, -4, 3 }
   };
 
+  Point rotatedPoints[3][2];
+
   float shipPointsExplodingVectors[3]{ -M_PI_2, M_PI_2, M_PI };
 
   int shipFlame[2][4]{
@@ -35,8 +37,8 @@ private:
     { -5, 3, -22, 0 }
   };
 
-  void drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale);
-  void drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance);
+  //void drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale);
+  //void drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance);
 
   void (*buttonIntercept)(int) = NULL;
 public:
@@ -91,6 +93,8 @@ public:
   void stopPlaying();
 
   void setButtonIntercept(void (*)(int));
+
+  Point (*getRotatedPoints())[2];
 };
 
 #endif

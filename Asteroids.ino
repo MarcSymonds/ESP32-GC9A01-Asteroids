@@ -2,6 +2,8 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_GC9A01A.h>
 
+//#define USE_AUDIO
+
 #ifdef USE_AUDIO
 #include "FS.h"
 #include <LittleFS.h>
@@ -57,7 +59,7 @@ enum GameStatus gameStatus = DEMO_MODE;
 Audio audio;
 
 void my_audio_info(Audio::msg_t m) {
-  switch (m.e) {
+  /*switch (m.e) {
     case Audio::evt_info: Serial.printf("info: ....... %s\n", m.msg); break;
     case Audio::evt_eof: Serial.printf("end of file:  %s\n", m.msg); break;
     case Audio::evt_bitrate: Serial.printf("bitrate: .... %s\n", m.msg); break;  // icy-bitrate or bitrate from metadata
@@ -76,7 +78,7 @@ void my_audio_info(Audio::msg_t m) {
     case Audio::evt_lyrics: Serial.printf("sync lyrics:  %s\n", m.msg); break;
     case Audio::evt_log: Serial.printf("audio_logs:   %s\n", m.msg); break;
     default: Serial.printf("message:..... %s\n", m.msg); break;
-  }
+  }*/
 }
 
 void listDir(fs::FS &fs, const char *dirname, uint8_t levels) {
@@ -143,7 +145,7 @@ void setup() {
   // biggest time hog in the whole sketch. So we want to send as fast as
   // we can.
   //
-  tft.begin(120000000);
+  tft.begin(80000000);
 
   lastMicros = micros();
 
@@ -162,11 +164,13 @@ void setup() {
 
 #ifdef USE_AUDIO
   audio.setPinout(I2S_BCLK, I2S_LRC, I2S_DOUT);
-  audio.setVolume(10);
+  audio.setVolume(15);
+
+  audio.connecttoFS(LittleFS, "/turn_off_computer.wav");
 #endif
 }
 
-unsigned long xx = 1000;
+unsigned long xx = 10000;
 
 void loop() {
 
@@ -176,7 +180,7 @@ void loop() {
 
   if (millis() > xx) {
     xx += 1000;
-    audio.connecttoFS(LittleFS, "/sounds/beat1.wav");
+    audio.connecttoFS(LittleFS, "/sounds/beat4.wav");
   }
 #endif
 

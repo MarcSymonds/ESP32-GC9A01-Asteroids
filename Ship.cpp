@@ -136,7 +136,7 @@ bool Ship::anyButtonPressed() {
   return digitalRead(LEFT_PIN) == HIGH || digitalRead(RIGHT_PIN) == HIGH || digitalRead(THRUST_PIN) == HIGH || digitalRead(FIRE_PIN) == HIGH;
 }
 
-void Ship::drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale = 1.0f) {
+/*void Ship::drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], int lines, unsigned int colour, float scale = 1.0f) {
   Point point;
 
   for (int l = 0; l < lines; l++) {
@@ -152,9 +152,9 @@ void Ship::drawThing(GFXcanvas16 *canvas, float x, float y, float rotation, int 
 
     canvas->drawLine(sx, sy, ex, ey, colour);
   }
-}
+}*/
 
-void Ship::drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance) {
+/*void Ship::drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotation, int (*thing)[4], float *vectors, int lines, unsigned int colour, float distance) {
   Point point;
 
   for (int l = 0; l < lines; l++) {
@@ -173,7 +173,7 @@ void Ship::drawExplodingThing(GFXcanvas16 *canvas, float x, float y, float rotat
 
     canvas->drawLine(sx, sy, ex, ey, colour);
   }
-}
+}*/
 
 void Ship::reset() {
   x = 120;
@@ -299,10 +299,15 @@ void Ship::draw(GFXcanvas16 *canvas) {
       flameOn = !flameOn;
     }
 
-    drawThing(canvas, x, y, rotation, shipPoints, 3, 0xffff);
+    for (int l = 0; l < 3; l++) {
+      Point::RotateAround(x, y, x + (shipPoints[l][0]), y + (shipPoints[l][1]), rotation, &rotatedPoints[l][0]);
+      Point::RotateAround(x, y, x + (shipPoints[l][2]), y + (shipPoints[l][3]), rotation, &rotatedPoints[l][1]);
+    }
+
+    drawThing(canvas, rotatedPoints, 3, 0xffff);
   }
-  else if (status == SS_EXPLODING) 
-    drawExplodingThing(canvas, x, y, rotation, shipPoints, shipPointsExplodingVectors, 3, 0b1111111101001111, shipExplodingDistance);
+  else if (status == SS_EXPLODING)
+    drawExplodingThing(canvas, x, y, rotation, shipPoints, shipPointsExplodingVectors, 3, 0xffffU, shipExplodingDistance);
 }
 
 void Ship::drawLives(GFXcanvas16 *canvas, int lives) {
@@ -347,4 +352,8 @@ void Ship::stopPlaying() {
 
 void Ship::setButtonIntercept(void (*bi)(int)) {
   buttonIntercept = bi;
+}
+
+Point (*Ship::getRotatedPoints())[2] {
+  return rotatedPoints;
 }
