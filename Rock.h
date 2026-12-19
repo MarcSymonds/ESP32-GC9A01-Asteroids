@@ -73,7 +73,7 @@ public:
   }
 
   WAD_RESULT move(float deltaTime) override {
-    // Returns true if the rock is wrapper across the display.
+    // Returns whether the rock is wrapped across the display.
     //
     WAD_RESULT wrapped = Particle::move(deltaTime);
 
@@ -92,7 +92,8 @@ public:
           adjustAngle = 0.5f;
         else
           adjustAngle = -0.5f;
-      } else
+      }
+      else
         adjustAngle = (float)random(-150, 150) / 1000.0f;
 
       vector->rotate(adjustAngle);
